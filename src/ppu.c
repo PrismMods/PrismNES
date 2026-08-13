@@ -344,8 +344,12 @@ static void sprite_fetch(NES *n)
     case 5:
     case 7: {
         int h = sprite_height(p);
-        int row = p->scanline - (int)e[0];
-        if (row < 0 || row >= h) row = 0;                     /* dummy fetch */
+        /* The fetch phase compares against the low 8 bits of the scanline
+         * counter, so the pre-render line behaves as scanline 5 here. That is
+         * how leftover secondary OAM can put a sprite on scanline 0. */
+        int row = (p->scanline & 255) - (int)e[0];
+        bool in_range = (row >= 0 && row < h);
+        if (!in_range) row = 0;
         if (u->attr & 0x80) row = h - 1 - row;
         uint16_t addr;
         if (h == 16) {
@@ -362,7 +366,7 @@ static void sprite_fetch(NES *n)
             d = (uint8_t)(((d & 0xCC) >> 2) | ((d & 0x33) << 2));
             d = (uint8_t)(((d & 0xAA) >> 1) | ((d & 0x55) << 1));
         }
-        if (slot >= p->sprite_count_cur) d = 0;                /* unused slot */
+        if (!in_range) d = 0;   /* out of range slots shift in zeroes */
         if (step == 5) u->shift_lo = d; else u->shift_hi = d;
         break;
     }
