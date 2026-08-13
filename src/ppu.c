@@ -346,7 +346,7 @@ static void sprite_fetch(NES *n)
             ppu_bus_read(n, (uint16_t)(0x23C0 | (p->v & 0x0C00) |
                                        ((p->v >> 4) & 0x38) | ((p->v >> 2) & 0x07)));
             break;
-    case 3: u->x = e[3]; p->oam_latch = e[3];
+    case 3: u->x_latch = e[3]; p->oam_latch = e[3];
             u->is_sprite0 = (slot == 0) && p->sprite0_cur;
             break;
     case 4:
@@ -604,10 +604,12 @@ static void ppu_tick(NES *n)
         }
         if (prerender && p->dot >= 280 && p->dot <= 304)
             p->v = (uint16_t)((p->v & 0x041F) | (p->t & 0x7BE0));   /* copy Y */
-    } else if (!render && p->dot == 257 && (visible || prerender)) {
-        p->sprite_count_cur = 0;
-        p->sprite0_cur = false;
-        for (int i = 0; i < 8; i++) { p->sprites[i].shift_lo = 0; p->sprites[i].shift_hi = 0; }
+
+        /* The X down-counters are loaded here. If rendering was off at this
+         * dot they keep whatever they held - zero, after a full scanline of
+         * counting down - so every sprite behaves as though X were 0. */
+        if (p->dot == 339)
+            for (int i = 0; i < 8; i++) p->sprites[i].x = p->sprites[i].x_latch;
     }
 }
 

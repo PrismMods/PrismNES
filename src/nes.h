@@ -86,8 +86,10 @@ enum { IRQ_APU_FRAME = 0x01, IRQ_APU_DMC = 0x02, IRQ_EXTERNAL = 0x04 };
 /* ------------------------------------------------------------------- ppu */
 
 typedef struct {
-    /* Sprite output unit */
-    uint8_t shift_lo, shift_hi, attr, x;
+    /* Sprite output unit. `x` is the live down-counter; `x_latch` holds the
+     * value fetched from secondary OAM, which is only copied into the counter
+     * at dot 339 and only while rendering is enabled. */
+    uint8_t shift_lo, shift_hi, attr, x, x_latch;
     bool    is_sprite0;
 } SpriteUnit;
 
