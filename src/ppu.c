@@ -181,10 +181,31 @@ static void ppu_write_reg(NES *n, uint16_t reg, uint8_t v)
         p->t = (uint16_t)((p->t & 0xF3FF) | ((v & 0x03) << 10));
         ppu_update_nmi(n);
         break;
-    case 1:
+    case 1: {
         if (p->warmup) break;
+        bool was = rendering_enabled(p);
         p->mask = v;
+        /* Switching rendering off during the visible part of a line leaves
+         * one OAM row primed to be overwritten with row 0. */
+#ifdef PRISM_DEBUG
+        if (getenv("PRISM_OAM") && was && !rendering_enabled(p))
+            fprintf(stderr, "render off at sl=%d dot=%d\n", p->scanline, p->dot);
+#endif
+        if (was && !rendering_enabled(p) &&
+            (p->scanline < 240 || p->scanline == 261) &&
+            p->dot >= 1 && p->dot <= 256) {
+            uint8_t row = (uint8_t)((p->dot + 2) / 2);
+            if (row >= 1 && row < 32) {
+                p->oam_corrupt_pending = true;
+                p->oam_corrupt_row = row;
+            }
+#ifdef PRISM_DEBUG
+            if (getenv("PRISM_OAM"))
+                fprintf(stderr, "seed corrupt: sl=%d dot=%d row=%d\n", p->scanline, p->dot, row);
+#endif
+        }
         break;
+    }
     case 3:
         p->oam_addr = v;
         break;
@@ -434,6 +455,21 @@ static void bg_fetch(NES *n)
     }
 }
 
+/* The sprite X down-counters are free running - disabling rendering does not
+ * halt them - but the shifters they gate do stop during forced blank. */
+static void sprite_counters_tick(PPU *p, bool render)
+{
+    for (int i = 0; i < 8; i++) {
+        SpriteUnit *u = &p->sprites[i];
+        if (u->x > 0) {
+            u->x--;
+        } else if (render) {
+            u->shift_lo = (uint8_t)(u->shift_lo << 1);
+            u->shift_hi = (uint8_t)(u->shift_hi << 1);
+        }
+    }
+}
+
 /* -------------------------------------------------------------- pixel out */
 
 static void render_pixel(NES *n)
@@ -544,7 +580,17 @@ static void ppu_tick(NES *n)
     bool visible = p->scanline < 240;
     bool prerender = p->scanline == 261;
 
-    if (!render && visible && p->dot >= 1 && p->dot <= 256) render_pixel_blank(n);
+    /* Pending OAM corruption lands on the first dot of a rendering line. */
+    if (render && p->dot == 0 && (visible || prerender) && p->oam_corrupt_pending) {
+        p->oam_corrupt_pending = false;
+        uint8_t *dst = &p->oam[p->oam_corrupt_row * 8];
+        for (int i = 0; i < 8; i++) dst[i] = p->oam[i];
+    }
+
+    if (!render && visible && p->dot >= 1 && p->dot <= 256) {
+        render_pixel_blank(n);
+        sprite_counters_tick(p, false);
+    }
 
     /* Odd-frame short pre-render line (dot 340 is skipped when rendering). */
     if (prerender && p->dot == 339 && p->odd_frame && render) {
@@ -575,21 +621,13 @@ static void ppu_tick(NES *n)
             p->nt_latch = ppu_bus_read(n, (uint16_t)(0x2000 | (p->v & 0x0FFF)));
         }
 
-        if (visible && p->dot >= 1 && p->dot <= 256) render_pixel(n);
+        if (visible && p->dot >= 1 && p->dot <= 256) {
+            render_pixel(n);
+            sprite_counters_tick(p, true);
+        }
 
         if (p->dot >= 1 && p->dot <= 256) sprite_eval(n);
 
-        if (visible) {
-            /* sprite x counters run across the visible dots */
-            if (p->dot >= 1 && p->dot <= 256) {
-                for (int i = 0; i < 8; i++) {
-                    SpriteUnit *u = &p->sprites[i];
-                    if (u->x > 0) u->x--;
-                    else { u->shift_lo = (uint8_t)(u->shift_lo << 1);
-                           u->shift_hi = (uint8_t)(u->shift_hi << 1); }
-                }
-            }
-        }
 
         if (p->dot >= 257 && p->dot <= 320) {
             p->oam_addr = 0;

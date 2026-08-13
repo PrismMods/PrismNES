@@ -142,6 +142,11 @@ typedef struct {
     uint32_t warmup;
     bool     reset_flag;
 
+    /* Turning rendering off mid-scanline seeds an OAM corruption that only
+     * lands once rendering resumes, at dot 0 of a rendering scanline. */
+    bool     oam_corrupt_pending;
+    uint8_t  oam_corrupt_row;
+
     uint32_t fb[NES_W * NES_H];
     bool     frame_ready;
 } PPU;
