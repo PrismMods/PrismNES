@@ -1,0 +1,25 @@
+src/cpu.c
+  s_38058c813de42c::t_f5407ccb634486 288-295,298,300-303
+README.md
+  s_38058c813de42c::t_1c70d0ecceaaa8 17,26-28,33-52,56,58-72,74-75,85-109,113-117,119-125,127-129,133-134,136-137,142-144,150-153,162-163,166-167
+src/main.c
+  s_38058c813de42c::t_0a0f883cb65ea8 196-227,283,429
+.gitignore
+  s_38058c813de42c::t_6951a1cbf32b4a 5-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "4e1c5a6eb14990dc0d2666c38060d27bcb49cb2c",
+  "prompts": {},
+  "sessions": {
+    "s_38058c813de42c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cb912c-22b3-44be-9408-1f85d28081e4",
+        "model": "unknown"
+      },
+      "human_author": "koren <131921956+kkorenn@users.noreply.github.com>"
+    }
+  }
+}
