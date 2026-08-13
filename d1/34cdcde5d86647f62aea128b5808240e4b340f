@@ -1,0 +1,19 @@
+src/cpu.c
+  s_38058c813de42c::t_b8f20c6bdd85eb 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "d134cdcde5d86647f62aea128b5808240e4b340f",
+  "prompts": {},
+  "sessions": {
+    "s_38058c813de42c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cb912c-22b3-44be-9408-1f85d28081e4",
+        "model": "claude-opus-5"
+      },
+      "human_author": "koren <131921956+kkorenn@users.noreply.github.com>"
+    }
+  }
+}
