@@ -4,6 +4,51 @@ A cycle-accurate NES emulator in C11. The core has no external dependencies and
 emits a 256x240 framebuffer plus an audio stream; the frontend presents them
 through whatever graphics API the platform prefers.
 
+## The app
+
+```bash
+make app        # -> dist/PrismNES.app
+open dist/PrismNES.app
+```
+
+A real macOS bundle with a native menu bar (Cocoa `NSMenu`, `NSOpenPanel`,
+`NSSavePanel`). The core stays platform neutral: `src/macos_menu.m` turns menu
+items into SDL user events, so another platform only has to supply the six
+functions in `src/menu.h`.
+
+| Menu | Items |
+|---|---|
+| File | Open ROM, Import/Export Save RAM, Save/Load State, Save/Load State As |
+| Emulation | Pause, Frame Advance, Reset, Power Cycle, Mute |
+| Debug | CPU State, Console Help, Game Genie code, Run 6502 code |
+| View | 1x / 2x / 3x / 4x |
+
+Drag and drop a `.nes` file onto the window to load it. Battery saves are
+written next to the ROM on exit and reloaded on open.
+
+### Debug console
+
+The terminal that launched the app is a live console; it never blocks the
+emulator:
+
+```
+r ADDR [LEN]      read memory          r 0300 16
+w ADDR B [B..]    write bytes          w 0300 AA BB
+x HEXBYTES        inject and run code  x A9 42 8D 00 03 60
+gg CODE           Game Genie code      gg SXIOPO
+cpu               registers, cycle, PPU position
+p / q             pause / quit
+```
+
+`x` is arbitrary code execution inside the emulated machine: the bytes are
+written to `$0700`, a return address is pushed, and the PC is pointed at them,
+so an `RTS` hands control back to the running game. The example above is
+`LDA #$42 / STA $0300 / RTS` and leaves `$42` at `$0300`.
+
+Save states are the whole machine with pointers rewritten as offsets; a
+round-trip is bit-identical, verified by `tools/statetest.c` across NROM, MMC1
+and MMC3.
+
 ## Build and run
 
 ```bash

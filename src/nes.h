@@ -280,6 +280,15 @@ const uint32_t *nes_run_frame(NES *n);
 
 void nes_set_buttons(NES *n, int pad, uint8_t state);
 
+/* Save states. The blob is self contained apart from the ROM itself. */
+size_t nes_state_size(void);
+bool   nes_save_state(const NES *n, void *buf, size_t len);
+bool   nes_load_state(NES *n, const void *buf, size_t len);
+
+/* Debug access that does not disturb emulation timing. */
+uint8_t nes_peek(NES *n, uint16_t addr);
+void    nes_poke(NES *n, uint16_t addr, uint8_t value);
+
 /* Audio: the core appends float samples at `rate` Hz into an internal ring. */
 void  nes_audio_init(NES *n, double sample_rate);
 uint32_t nes_audio_read(NES *n, float *dst, uint32_t max);

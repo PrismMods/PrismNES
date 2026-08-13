@@ -28,3 +28,40 @@ clean:
 	rm -f prism prism-headless
 
 .PHONY: all clean test headless
+
+# ---------------------------------------------------------------- macOS app
+APP        = dist/PrismNES.app
+APP_BIN    = $(APP)/Contents/MacOS/PrismNES
+APP_SRCS   = src/prism.c src/app.c src/macos_menu.m
+
+app: $(APP_BIN)
+
+$(APP_BIN): $(APP_SRCS) src/*.c src/*.h
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ $(APP_SRCS) \
+	      $(SDL_LIBS) -framework Cocoa $(LDFLAGS)
+	echo "$$PLIST_BODY" > $(APP)/Contents/Info.plist
+	@echo "built $(APP)"
+
+define PLIST_BODY
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>PrismNES</string>
+<key>CFBundleDisplayName</key><string>PrismNES</string>
+<key>CFBundleIdentifier</key><string>local.prismnes</string>
+<key>CFBundleVersion</key><string>1.0</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleExecutable</key><string>PrismNES</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict>
+  <key>CFBundleTypeName</key><string>NES ROM</string>
+  <key>CFBundleTypeExtensions</key><array><string>nes</string></array>
+  <key>CFBundleTypeRole</key><string>Viewer</string>
+</dict></array>
+</dict></plist>
+endef
+export PLIST_BODY
+
+.PHONY: app
