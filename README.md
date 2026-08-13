@@ -53,7 +53,7 @@ a clear message rather than silently misbehaving.
 
 ## Accuracy
 
-**AccuracyCoin: 124 / 141** (up from 109 when the core first booted it).
+**AccuracyCoin: 126 / 141** (up from 109 when the core first booted it).
 
 blargg's suites, run via `--blargg`:
 
@@ -110,7 +110,29 @@ that fails without it:
 
 ### What still fails
 
-Seventeen AccuracyCoin tests. Roughly two thirds need modelling of the PPU's
+Fifteen AccuracyCoin tests, in three groups with known root causes:
+
+**Sub-dot strobe placement (4 tests).** M2 falls 15/24 of the way through a CPU
+cycle - 1.875 PPU dots - and this core advances the PPU in whole dots, so a
+read strobe can only sit at dot 1 or dot 2. Measured directly: latching vblank
+at M2 rise while the sprite flags stay at dot 2 fixes `Hybrid Addresses` and
+advances `$2002 Flag Timing` and `Stale Sprite Shift Regs`, but costs the seven
+vblank/NMI timing tests, because the true offset is fractional. The fix is a
+master-clock core (CPU /12, PPU /4) rather than three ticks per cycle.
+
+**PPU external bus (5 tests).** The PPU multiplexes A0-A7 with D0-D7 through an
+external octal latch strobed by ALE. A `$2007` access during rendering collides
+with the fetch cadence, and when ALE and /RD assert together the latch feeds
+back on itself. Blocks `ALE + Read`, `Internal Data Bus`, `BG Serial In` and
+the `$2004`/`$2007` stress tests. Needs PPU memory access restructured into a
+per-dot bus state machine.
+
+**DMC request stages (3 tests) and APU detail (3 tests).** The abort answer key
+needs four distinguishable request stages; this core has two. Current output is
+`04 04 04 04 04 04 02 04 00 00 ...` against an expected
+`04 04 04 04 04 04 03 04 01 01 ...`.
+
+Older notes: Roughly two thirds need modelling of the PPU's
 external pins and internal buses, which this core does not have: `ALE + Read`,
 `Hybrid Addresses`, `Internal Data Bus`, `BG Serial In`, stale BG and sprite
 shift registers, the `$2004`/`$2007` stress tests, and OAM corruption from
