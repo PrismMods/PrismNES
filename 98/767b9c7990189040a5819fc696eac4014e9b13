@@ -1,0 +1,21 @@
+src/ppu.c
+  s_38058c813de42c::t_71e602f99ea61a 349,607-612
+src/nes.h
+  s_38058c813de42c::t_71e602f99ea61a 89-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "98767b9c7990189040a5819fc696eac4014e9b13",
+  "prompts": {},
+  "sessions": {
+    "s_38058c813de42c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cb912c-22b3-44be-9408-1f85d28081e4",
+        "model": "claude-opus-5"
+      },
+      "human_author": "koren <131921956+kkorenn@users.noreply.github.com>"
+    }
+  }
+}
