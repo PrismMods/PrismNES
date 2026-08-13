@@ -3,7 +3,7 @@
 
 /* Magic constant used by the unstable immediate opcodes ANE/LXA. Real chips
  * vary; $EE is what most NTSC 2A03s produce at room temperature. */
-#define ANE_LXA_MAGIC 0xEE
+#define ANE_LXA_MAGIC 0xFF
 
 static void cpu_end_cycle(NES *n)
 {
