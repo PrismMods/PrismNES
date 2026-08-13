@@ -14,7 +14,7 @@ make
 Headless, for scripted verification (no graphics dependency at all):
 
 ```bash
-./prism roms/AccuracyCoin.nes --headless 4000 --script "60:start" --text --png out/result.png
+./prism roms/AccuracyCoin.nes --headless 4000 --script "60:start" --text
 ```
 
 | Flag | Meaning |
@@ -23,23 +23,56 @@ Headless, for scripted verification (no graphics dependency at all):
 | `--script "60:start,120:right"` | press buttons at given frame numbers |
 | `--hold N` | frames to hold each scripted press (default 6) |
 | `--text` | decode the nametable to stdout (greppable test results) |
+| `--blargg` | run a blargg-protocol test ROM and print its result string |
+| `--ram HEX:LEN` | dump CPU RAM after the run |
+| `--watch` | print every distinct screen the ROM draws |
 | `--bench` | report frames/sec and realtime multiple |
 | `--png PATH`, `--scale N`, `--no-vsync`, `--mute` | |
 
 Controls: arrows, `Z` = A, `X` = B, `Enter` = Start, `RShift` = Select,
-`R` = reset, `Esc` = quit.
+`R` = reset, `Esc` = quit. Battery-backed carts save to `<rom>.sav` on exit.
+
+## Mappers
+
+| # | Name | Notes |
+|---|---|---|
+| 0 | NROM | |
+| 1 | MMC1 / SxROM | serial shifter, 512K PRG via CHR bit 4, CHR RAM |
+| 2 | UxROM | |
+| 3 | CNROM | |
+| 4 | MMC3 / TxROM | full banking, mirroring, PRG-RAM protect, A12 scanline IRQ |
+| 7 | AxROM | single-screen mirroring |
+| 11 | Color Dreams | |
+| 66 | GxROM | |
+| 94, 180 | UxROM variants | |
+
+Banking resolves into pointer tables (four 8K PRG windows, eight 1K CHR
+windows), so a PRG or CHR access stays one indexed load regardless of mapper.
+iNES 1.0 and 2.0 headers are both parsed; unsupported mappers are rejected with
+a clear message rather than silently misbehaving.
 
 ## Accuracy
 
-Against **AccuracyCoin**, which is about the strictest NES test ROM there is:
+**AccuracyCoin: 124 / 141** (up from 109 when the core first booted it).
 
-```
-TESTS PASSED: 109 / 141
-```
+blargg's suites, run via `--blargg`:
 
-The core is not "run the instruction then add N to a cycle counter". Every CPU
-bus access consumes exactly one cycle, and the PPU and APU are advanced from
-inside that access:
+| Suite | Result |
+|---|---|
+| `instr_test-v5/official_only` | **16/16 passed** |
+| `instr_test-v5/all_instrs` | **16/16 passed** (all 256 opcodes incl. unofficial) |
+| `ppu_vbl_nmi` | **10/10 passed** |
+| `instr_timing` | **2/2 passed** |
+| `instr_misc` | **4/4 passed** |
+| `oam_read`, `oam_stress`, `cpu_dummy_reads` | passed |
+| `mmc3_test_2` | 4/5 passed (`4-scanline_timing` #3) |
+| `cpu_interrupts_v2` | 2/5 passed (`cli_latency`, `nmi_and_brk`) |
+| `apu_test` | fails `4-jitter` #2 |
+
+### How the timing works
+
+Every CPU bus access consumes exactly one cycle, and the PPU and APU are
+advanced from inside that access:
 
 ```
 read cycle  : tick tick <bus read> tick
@@ -49,57 +82,75 @@ write cycle : tick tick tick <bus write>
 Placing the read strobe two dots into the cycle and the write strobe at the end
 is what makes the `$2002` / NMI race windows land correctly.
 
-What that buys, all verified by the ROM: every dummy read and dummy write in
-every addressing mode; all 256 opcodes including the unstable `SH*` and
-immediate group; interrupt hijacking (NMI stealing a `BRK` or `IRQ` sequence);
-`/NMI` modelled as a level that the CPU edge-detects at the end of each cycle,
-so a `$2002` read in the same cycle the flag is set suppresses the interrupt;
-DMC and OAM DMA as real RDY stalls whose halt and alignment cycles re-read the
-address left on the bus, which is why DMA is visible to `$2007` and `$4015`;
-dot-level PPU with a per-cycle sprite evaluation state machine including the
-overflow bug; PPU open bus with per-bit decay; palette read quirks.
+Notable hardware behaviour that is modelled, each one verified by a test ROM
+that fails without it:
+
+- Every dummy read and dummy write in every addressing mode.
+- `/NMI` as a *level* that the CPU edge-detects at the end of each cycle, so a
+  `$2002` read in the same cycle the flag is set suppresses the interrupt.
+- The IRQ level detector sampling at φ2, before the access lands — a `$4015`
+  read that acknowledges an IRQ still leaves that cycle's sample asserted.
+- Branch interrupt polling: before cycle 2, and again before cycle 4 only when
+  the branch crosses a page. That asymmetry is the "branch interrupt delay".
+- Interrupt hijacking: an NMI asserted mid-sequence steals a `BRK` or `IRQ`.
+- DMC and OAM DMA as real RDY stalls whose halt and alignment cycles re-read
+  whatever address the CPU left on the bus — which is why DMA is visible to
+  `$2007`, `$4015` and the controller ports.
+- A `$4015`-triggered DMC fetch waiting two APU cycles before pulling RDY low.
+- The `SH*` opcodes losing their `& H` term when a DMA steals the dummy read.
+- `$4015` answering from inside the 2A03 without driving the external data bus.
+- The frame IRQ flag clearing on the get cycle *after* the `$4015` read, so a
+  double read can still observe it set.
+- The controller latch being clocked by the put half of a CPU cycle, so a
+  one-cycle strobe landing on a get cycle never latches the buttons.
+- Sprite fetches comparing against `scanline & 255`, which is how leftover
+  secondary OAM can put a sprite on scanline 0.
+- MMC3 A12 edge detection filtered by PPU dots, driven by pattern fetches *and*
+  by `$2006`/`$2007` moving the VRAM address.
 
 ### What still fails
 
-Roughly two thirds of the remaining 32 failures need modelling of the PPU's
-external pin behaviour and internal buses, which this core does not have:
-`ALE + Read`, `Hybrid Addresses`, `Internal Data Bus`, `BG Serial In`, stale BG
-and sprite shift registers, `Attributes As Tiles`, the `$2004`/`$2007` stress
-tests, and OAM corruption from writes to `$2003` during rendering.
+Seventeen AccuracyCoin tests. Roughly two thirds need modelling of the PPU's
+external pins and internal buses, which this core does not have: `ALE + Read`,
+`Hybrid Addresses`, `Internal Data Bus`, `BG Serial In`, stale BG and sprite
+shift registers, the `$2004`/`$2007` stress tests, and OAM corruption from
+`$2003` writes during rendering.
 
-The rest are narrower and individually fixable: the five `SH*` write opcodes
-(the ROM distinguishes four hardware variants and this core implements one),
-interrupt-flag latency, four DMA edge cases (`$2002` during DMA, DMC bus
-conflicts, explicit and implicit DMA abort), frame counter IRQ timing, DMC
-channel behaviour, controller strobing, and several sprite-timing sub-tests.
+The rest are narrower: three DMC DMA abort/bus-conflict cases (the abort
+duration answer key needs a finer DMC request state machine than the four
+stages implemented here), `$2002` flag timing (needs vblank latched at M2 rise
+and the sprite flags at M2 fall — a sub-cycle split that the current fixed
+strobe placement cannot express without retuning every other PPU test), plus
+`Address $2004 behavior`, `Frame Counter IRQ` check C, `DMC` check L, and
+`APU Register Activation` check 4.
 
-Reproduce the full breakdown with `./check.sh`.
+`./check.sh` reproduces the full breakdown; `./score.sh` just prints the score.
+`./page.sh N` lists menu page N; `./runtest.sh PAGE ROW` runs a single test and
+prints every screen it draws.
 
 ## Performance
 
-~1090 fps headless on an M-series Mac, about **18x realtime**, single threaded,
-with the fully cycle-accurate CPU, PPU and APU all running.
+~1140 fps headless, about **19x realtime**, single threaded, with the fully
+cycle-accurate CPU, PPU and APU running.
 
-The GPU backend is irrelevant to that number: presenting a frame is one 256x240
-texture upload and one quad. The work is the emulation loop, so that is where
-the optimisation went:
+The GPU backend is irrelevant to that number: presenting a frame is one
+256x240 texture upload and one quad. The work is the emulation loop:
 
 - **Unity build.** The whole core compiles as one translation unit
   (`src/prism.c` includes the others), so `bus_read`, `ppu_tick` and `apu_tick`
   inline into the CPU's instruction loop. This beats cross-file LTO.
-- `-O3 -march=native -fomit-frame-pointer`, no function-pointer dispatch in the
-  hot path, opcode dispatch through a single jump table.
-- Streaming texture upload, no per-pixel CPU blit.
+- `-O3 -march=native -fomit-frame-pointer`, jump-table opcode dispatch, no
+  function pointers in the hot path.
+- Mapper banking via pointer tables, so mapper support costs nothing per access.
 
 ### Graphics backend
 
 The windowed frontend uses `SDL_Renderer`, which resolves to the platform's
 native API: **Metal on macOS**, D3D11 on Windows, Vulkan/GL on Linux. The
-binary prints which one it selected at startup (`renderer: metal`). No
-per-platform code is needed for this, and the core links no graphics library,
-so a hand-written Metal or Vulkan backend can be dropped in later purely for
-presentation features (CRT shaders, lower-latency present, HDR) without
-touching the emulator.
+binary prints which one it selected at startup (`renderer: metal`). The core
+links no graphics library, so a hand-written Metal or Vulkan backend can be
+dropped in later purely for presentation features (CRT shaders, lower-latency
+present, HDR) without touching the emulator.
 
 ## Layout
 
@@ -108,11 +159,10 @@ src/nes.h      public API and all state
 src/cpu.c      6502 core, DMA engine
 src/ppu.c      2C02, dot accurate
 src/apu.c      2A03 audio, DMC DMA requests
-src/bus.c      address decoding, cartridge, controllers
+src/mapper.c   cartridge mappers and bank tables
+src/bus.c      address decoding, cartridge loading, controllers
 src/prism.c    unity translation unit + public entry points
 src/main.c     SDL frontend, headless runner, PNG writer
-tools/trace.c  instruction tracer and PC histogram for debugging
-check.sh       runs the AccuracyCoin suite, prints score and failures
+tools/trace.c  instruction tracer and PC histogram
+check.sh score.sh page.sh runtest.sh   test harnesses
 ```
-
-Mapper support is NROM (mapper 0) only, which is what the test ROM uses.

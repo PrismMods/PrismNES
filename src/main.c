@@ -193,6 +193,38 @@ static uint64_t nt_hash(const NES *n)
     return h;
 }
 
+/* Battery-backed carts keep their work RAM in a .sav next to the ROM. */
+static void sav_path_for(const char *rom, char *out, size_t n)
+{
+    snprintf(out, n, "%s", rom);
+    char *dot = strrchr(out, '.');
+    if (dot && !strchr(dot, '/')) *dot = 0;
+    strncat(out, ".sav", n - strlen(out) - 1);
+}
+
+static void battery_load(NES *nes, const char *rom)
+{
+    if (!nes->cart.battery) return;
+    char path[1024];
+    sav_path_for(rom, path, sizeof path);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    size_t got = fread(nes->cart.prg_ram, 1, nes->cart.prg_ram_size, f);
+    fclose(f);
+    fprintf(stderr, "loaded %zu bytes of save RAM from %s\n", got, path);
+}
+
+static void battery_save(NES *nes, const char *rom)
+{
+    if (!nes->cart.battery) return;
+    char path[1024];
+    sav_path_for(rom, path, sizeof path);
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "cannot write %s\n", path); return; }
+    fwrite(nes->cart.prg_ram, 1, nes->cart.prg_ram_size, f);
+    fclose(f);
+}
+
 static double now_seconds(void)
 {
     struct timespec ts;
@@ -248,6 +280,7 @@ int main(int argc, char **argv)
     }
     free(data);
     nes_power_on(nes);
+    battery_load(nes, rom_path);
 
     if (headless_frames > 0) {
         if (blargg) {
@@ -393,6 +426,7 @@ int main(int argc, char **argv)
         SDL_RenderPresent(ren);
     }
 
+    battery_save(nes, rom_path);
     if (audio) SDL_CloseAudioDevice(audio);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

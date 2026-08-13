@@ -285,10 +285,22 @@ static void branch(NES *n, bool taken)
 {
     int8_t off = (int8_t)rd(n, n->cpu.pc++);
     if (!taken) return;
+
+    /* Branches poll for interrupts before cycle 2 and, if the branch crosses a
+     * page, again before cycle 4. A taken branch that stays inside the page
+     * never reaches that second poll, so its interrupt decision is the one
+     * made before cycle 2 - the source of the "branch interrupt delay". */
+    bool poll_irq = n->cpu.prev_run_irq;
+    bool poll_nmi = n->cpu.prev_need_nmi;
+
     rd(n, n->cpu.pc);                       /* dummy fetch of the next opcode */
     uint16_t target = (uint16_t)(n->cpu.pc + off);
-    if ((target & 0xFF00) != (n->cpu.pc & 0xFF00))
+    if ((target & 0xFF00) != (n->cpu.pc & 0xFF00)) {
         rd(n, (uint16_t)((n->cpu.pc & 0xFF00) | (target & 0x00FF)));
+    } else {
+        n->cpu.prev_run_irq  = poll_irq;
+        n->cpu.prev_need_nmi = poll_nmi;
+    }
     n->cpu.pc = target;
 }
 

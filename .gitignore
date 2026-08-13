@@ -2,3 +2,7 @@ prism
 prism-headless
 tools/trace
 out/
+roms/blargg/
+roms/mmc3/
+roms/irq/
+*.sav
