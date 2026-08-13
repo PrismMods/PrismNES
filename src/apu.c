@@ -270,6 +270,12 @@ static void apu_tick(NES *n)
     a->cycle++;
     a->even_cycle = !a->even_cycle;
 
+    if (a->frame_irq_clear_pending && (n->cycle & 1) != 0) {
+        a->frame_irq_clear_pending = false;
+        a->frame_irq = false;
+        apu_update_irq(n);
+    }
+
     dmc_delay_tick(n);
     apu_frame_counter_tick(n);
 
@@ -327,8 +333,9 @@ static uint8_t apu_read_status(NES *n)
     if (a->dmc.bytes_left)  r |= 0x10;
     if (a->frame_irq)       r |= 0x40;
     if (a->dmc.irq_flag)    r |= 0x80;
-    a->frame_irq = false;
-    apu_update_irq(n);
+    /* The flag is not cleared by the read itself - the clear lands on the
+     * next get cycle, so a double read can still see it set. */
+    a->frame_irq_clear_pending = true;
     return r;
 }
 

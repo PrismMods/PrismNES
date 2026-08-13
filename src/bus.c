@@ -40,21 +40,18 @@ static void controller_tick(NES *n)
 static uint8_t cart_read(NES *n, uint16_t a)
 {
     Cart *c = &n->cart;
-    if (a >= 0x8000) {
-        uint32_t off = (uint32_t)(a - 0x8000);
-        if (c->prg_size == 0x4000) off &= 0x3FFF;     /* NROM-128 mirror */
-        else if (c->prg_size) off %= c->prg_size;
-        return c->prg[off];
-    }
-    if (a >= 0x6000) return c->prg_ram[a - 0x6000];
+    if (a >= 0x8000) return prg_read(n, a);
+    if (a >= 0x6000 && c->prg_ram_size)
+        return c->prg_ram[(a - 0x6000) & (c->prg_ram_size - 1)];
     return n->open_bus;
 }
 
 static void cart_write(NES *n, uint16_t a, uint8_t v)
 {
     Cart *c = &n->cart;
-    if (a >= 0x8000) return;                 /* PRG ROM is not writable */
-    if (a >= 0x6000) c->prg_ram[a - 0x6000] = v;
+    if (a >= 0x8000) { mapper_write(n, a, v); return; }
+    if (a >= 0x6000 && c->prg_ram_size)
+        c->prg_ram[(a - 0x6000) & (c->prg_ram_size - 1)] = v;
 }
 
 /* ------------------------------------------------------------- bus decode */
@@ -144,14 +141,29 @@ bool nes_load_ines(NES *n, const uint8_t *data, size_t len, const char **err)
     }
 
     c->mapper = mapper;
+    c->battery = (f6 & 0x02) != 0;
     if (f6 & 0x08)      c->mirroring = MIRROR_FOUR;
     else if (f6 & 0x01) c->mirroring = MIRROR_VERTICAL;
     else                c->mirroring = MIRROR_HORIZONTAL;
 
-    if (mapper != 0) {
+    /* iNES 2.0 encodes the work RAM size; iNES 1.0 just implies 8K. */
+    c->prg_ram_size = 0x2000;
+    if ((f7 & 0x0C) == 0x08) {
+        uint8_t shift_bits = (uint8_t)(data[10] & 0x0F);
+        uint32_t sz = shift_bits ? (64u << shift_bits) : 0;
+        uint8_t save_bits = (uint8_t)((data[10] >> 4) & 0x0F);
+        uint32_t save = save_bits ? (64u << save_bits) : 0;
+        uint32_t total = sz + save;
+        if (total) c->prg_ram_size = total > 0x8000 ? 0x8000 : total;
+    }
+    /* Round to a power of two so the mask in cart_read/write is valid. */
+    uint32_t pow2 = 0x2000;
+    while (pow2 < c->prg_ram_size && pow2 < 0x8000) pow2 <<= 1;
+    c->prg_ram_size = pow2;
+
+    if (!mapper_supported(mapper)) {
         *err = "unsupported mapper";
-        /* still loaded; caller may choose to continue for mapper 0-like carts */
-        return mapper == 0;
+        return false;
     }
     return true;
 }

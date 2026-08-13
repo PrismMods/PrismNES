@@ -10,6 +10,7 @@
 
 #include "nes.h"
 
+#include "mapper.c"
 #include "ppu.c"
 #include "apu.c"
 #include "bus.c"
@@ -27,6 +28,7 @@ void nes_power_on(NES *n)
     n->ctrl_shift[0] = n->ctrl_shift[1] = 0;
     n->ctrl_strobe = false;
 
+    mapper_reset(n);
     ppu_power_on(n);
     apu_power_on(n);
 

@@ -209,6 +209,7 @@ int main(int argc, char **argv)
     bool vsync = true, mute = false, bench = false, dump_text = false;
     bool watch = false, raw_nt = false;
     const char *ram_spec = NULL;
+    bool blargg = false;
     ScriptEvent script[64];
     int script_len = 0;
 
@@ -226,6 +227,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--watch")) watch = true;
         else if (!strcmp(argv[i], "--raw")) raw_nt = true;
         else if (!strcmp(argv[i], "--ram") && i + 1 < argc) ram_spec = argv[++i];
+        else if (!strcmp(argv[i], "--blargg")) blargg = true;
         else rom_path = argv[i];
     }
     if (!rom_path) {
@@ -248,6 +250,26 @@ int main(int argc, char **argv)
     nes_power_on(nes);
 
     if (headless_frames > 0) {
+        if (blargg) {
+            /* blargg's test ROMs report through cartridge RAM: $6000 holds the
+             * status ($80 while running) and $6004 a zero terminated message. */
+            const uint8_t *ram = nes->cart.prg_ram;
+            int frame = 0;
+            for (; frame < headless_frames; frame++) {
+                nes_run_frame(nes);
+                if (frame > 30 && ram[1] == 0xDE && ram[2] == 0xB0 && ram[3] == 0x61
+                    && ram[0] != 0x80)
+                    break;
+            }
+            printf("status $%02X after %d frames\n", ram[0], frame);
+            printf("---\n");
+            for (int k = 4; k < 0x2000 && ram[k]; k++) putchar(ram[k] ? ram[k] : ' ');
+            printf("\n---\n");
+            nes_free(nes);
+            free(nes);
+            return ram[0] == 0 ? 0 : 1;
+        }
+
         double t0 = now_seconds();
         for (int i = 0; i < headless_frames; i++) {
             uint8_t pad = 0;

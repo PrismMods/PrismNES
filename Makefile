@@ -14,7 +14,7 @@ endif
 all: prism
 
 # The core is one translation unit so the CPU/PPU/APU hot path inlines fully.
-prism: src/prism.c src/main.c src/cpu.c src/ppu.c src/apu.c src/bus.c src/nes.h
+prism: src/prism.c src/main.c src/cpu.c src/ppu.c src/apu.c src/bus.c src/mapper.c src/nes.h
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ src/prism.c src/main.c $(SDL_LIBS) $(LDFLAGS)
 
 # Portable build (no -march=native), still no external deps for headless.

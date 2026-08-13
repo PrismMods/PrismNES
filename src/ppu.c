@@ -37,8 +37,8 @@ static uint8_t ppu_bus_read(NES *n, uint16_t a)
 {
     a &= 0x3FFF;
     if (a < 0x2000) {
-        if (n->cart.chr_size) return n->cart.chr[a % n->cart.chr_size];
-        return 0;
+        mmc3_clock_a12(n, a);
+        return chr_read(n, a);
     }
     if (a < 0x3F00) return n->ppu.vram[nt_mirror(&n->cart, a)];
     return n->ppu.palette[pal_index(a)];
@@ -48,8 +48,8 @@ static void ppu_bus_write(NES *n, uint16_t a, uint8_t v)
 {
     a &= 0x3FFF;
     if (a < 0x2000) {
-        /* CHR ROM is not writable; CHR RAM is. */
-        if (n->cart.chr_is_ram && n->cart.chr_size) n->cart.chr[a % n->cart.chr_size] = v;
+        mmc3_clock_a12(n, a);
+        chr_write(n, a, v);      /* CHR ROM is not writable; CHR RAM is */
         return;
     }
     if (a < 0x3F00) { n->ppu.vram[nt_mirror(&n->cart, a)] = v; return; }
@@ -159,6 +159,7 @@ static uint8_t ppu_read_reg(NES *n, uint16_t reg)
             inc_y(p);
         } else {
             p->v = (uint16_t)((p->v + ((p->ctrl & 0x04) ? 32 : 1)) & 0x7FFF);
+            mmc3_clock_a12(n, (uint16_t)(p->v & 0x3FFF));
         }
         break;
     }
@@ -218,6 +219,7 @@ static void ppu_write_reg(NES *n, uint16_t reg, uint8_t v)
             p->t = (uint16_t)((p->t & 0xFF00) | v);
             p->v = p->t;
             p->w = false;
+            mmc3_clock_a12(n, (uint16_t)(p->v & 0x3FFF));
         }
         break;
     case 7:
@@ -227,6 +229,7 @@ static void ppu_write_reg(NES *n, uint16_t reg, uint8_t v)
             inc_y(p);
         } else {
             p->v = (uint16_t)((p->v + ((p->ctrl & 0x04) ? 32 : 1)) & 0x7FFF);
+            mmc3_clock_a12(n, (uint16_t)(p->v & 0x3FFF));
         }
         break;
     default:
@@ -335,14 +338,19 @@ static void sprite_fetch(NES *n)
     const uint8_t *e = &p->sec_oam[slot * 4];
 
     switch (step) {
-    case 0: p->oam_latch = e[0]; break;                       /* Y */
+    case 0: p->oam_latch = e[0];                              /* Y */
+            ppu_bus_read(n, (uint16_t)(0x2000 | (p->v & 0x0FFF)));   /* garbage NT */
+            break;
     case 1: p->oam_latch = e[1]; break;                       /* tile */
-    case 2: u->attr = e[2]; p->oam_latch = e[2]; break;
+    case 2: u->attr = e[2]; p->oam_latch = e[2];
+            ppu_bus_read(n, (uint16_t)(0x23C0 | (p->v & 0x0C00) |
+                                       ((p->v >> 4) & 0x38) | ((p->v >> 2) & 0x07)));
+            break;
     case 3: u->x = e[3]; p->oam_latch = e[3];
             u->is_sprite0 = (slot == 0) && p->sprite0_cur;
             break;
-    case 5:
-    case 7: {
+    case 4:
+    case 6: {
         int h = sprite_height(p);
         /* The fetch phase compares against the low 8 bits of the scanline
          * counter, so the pre-render line behaves as scanline 5 here. That is
@@ -360,14 +368,14 @@ static void sprite_fetch(NES *n)
         } else {
             addr = (uint16_t)(((p->ctrl & 0x08) ? 0x1000 : 0) + e[1] * 16 + row);
         }
-        uint8_t d = ppu_bus_read(n, (uint16_t)(addr + (step == 7 ? 8 : 0)));
+        uint8_t d = ppu_bus_read(n, (uint16_t)(addr + (step == 6 ? 8 : 0)));
         if (u->attr & 0x40) {                                  /* horizontal flip */
             d = (uint8_t)(((d & 0xF0) >> 4) | ((d & 0x0F) << 4));
             d = (uint8_t)(((d & 0xCC) >> 2) | ((d & 0x33) << 2));
             d = (uint8_t)(((d & 0xAA) >> 1) | ((d & 0x55) << 1));
         }
         if (!in_range) d = 0;   /* out of range slots shift in zeroes */
-        if (step == 5) u->shift_lo = d; else u->shift_hi = d;
+        if (step == 4) u->shift_lo = d; else u->shift_hi = d;
         break;
     }
     default: break;

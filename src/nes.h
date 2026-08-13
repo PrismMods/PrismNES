@@ -35,10 +35,27 @@ typedef struct {
     uint8_t *chr;
     uint32_t prg_size;
     uint32_t chr_size;
-    uint8_t  prg_ram[0x2000];
+    uint8_t  prg_ram[0x8000];
+    uint32_t prg_ram_size;
     bool     chr_is_ram;
+    bool     battery;
     int      mirroring;
     int      mapper;
+
+    /* Resolved banking: four 8K PRG windows, eight 1K CHR windows. */
+    const uint8_t *prg_map[4];
+    uint8_t       *chr_map[8];
+
+    /* MMC1 */
+    uint8_t  shift, shift_count, ctrl, chr0, chr1, prgbank;
+    uint64_t last_write_cycle;
+
+    /* MMC3 */
+    uint8_t  bank_select, banks[8], prg_ram_protect;
+    uint8_t  irq_latch, irq_counter;
+    bool     irq_reload, irq_enable;
+    bool     a12_state;
+    uint64_t a12_fall_pclk;
 } Cart;
 
 /* ------------------------------------------------------------------- cpu */
@@ -196,6 +213,7 @@ typedef struct {
     uint8_t  frame_mode;          /* 0 = 4-step, 1 = 5-step */
     bool     frame_irq_inhibit;
     bool     frame_irq;
+    bool     frame_irq_clear_pending;
     int32_t  frame_reset_delay;
     uint8_t  frame_reset_value;
 
