@@ -4,7 +4,6 @@
 
 static uint8_t controller_read(NES *n, int port)
 {
-    if (n->ctrl_strobe) n->ctrl_shift[port] = n->ctrl_state[port];
     uint8_t bit = (uint8_t)(n->ctrl_shift[port] & 1);
 #ifdef PRISM_DEBUG
     if (getenv("PRISM_PAD"))
@@ -22,13 +21,14 @@ static uint8_t controller_read(NES *n, int port)
  * actually latches the buttons. */
 static void controller_write(NES *n, uint8_t v)
 {
-    bool strobe = (v & 1) != 0;
-    if (n->ctrl_strobe && !strobe) {
-        n->ctrl_shift[0] = n->ctrl_state[0];
-        n->ctrl_shift[1] = n->ctrl_state[1];
-    }
-    n->ctrl_strobe = strobe;
-    if (strobe) {
+    n->ctrl_strobe = (v & 1) != 0;
+}
+
+/* The parallel load into the pads is clocked by the put half of a CPU cycle,
+ * so a strobe that is only ever high across a get cycle never latches. */
+static void controller_tick(NES *n)
+{
+    if (n->ctrl_strobe && (n->cycle & 1)) {
         n->ctrl_shift[0] = n->ctrl_state[0];
         n->ctrl_shift[1] = n->ctrl_state[1];
     }

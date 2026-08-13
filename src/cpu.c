@@ -8,6 +8,7 @@
 static void cpu_end_cycle(NES *n)
 {
     CPU *c = &n->cpu;
+    controller_tick(n);
     /* Both signals are sampled one cycle late, which is why an interrupt
      * taken at an instruction boundary reflects the state as of the
      * second-to-last cycle of the instruction. */
