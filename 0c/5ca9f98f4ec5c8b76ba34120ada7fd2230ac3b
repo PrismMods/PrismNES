@@ -1,0 +1,49 @@
+.gitignore
+  s_38058c813de42c::t_5b0ad98d89dcd5 1-4
+AccuracyCoin.asm
+  s_38058c813de42c::t_54c83a2ef59b8f 1-18876
+Makefile
+  s_38058c813de42c::t_fc8c734b9d3df7 1-30
+check.sh
+  s_38058c813de42c::t_a38aa1026f4063 1-11
+page.sh
+  s_38058c813de42c::t_a021d7c5275bb2 1-5
+run_pages.sh
+  s_38058c813de42c::t_bf551a670ac03d 1-8
+runtest.sh
+  s_38058c813de42c::t_787ba2e01bd2b2 1-8
+score.sh
+  s_38058c813de42c::t_2b54694f3ec8fa 1-3
+src/apu.c
+  s_38058c813de42c::t_1e877fbca38f12 1-475
+src/bus.c
+  s_38058c813de42c::t_4ca8ffa7677cce 1-171
+src/cpu.c
+  s_38058c813de42c::t_d7f26e3be3d6fa 1-765
+src/main.c
+  s_38058c813de42c::t_31dd692df632cc 1-383
+src/nes.h
+  s_38058c813de42c::t_ee52f779971afd 1-264
+src/ppu.c
+  s_38058c813de42c::t_537b4233dec745 1-637
+src/prism.c
+  s_38058c813de42c::t_f87adb6c0c475a 1-81
+tools/trace.c
+  s_38058c813de42c::t_58818cdba356d6 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "0c5ca9f98f4ec5c8b76ba34120ada7fd2230ac3b",
+  "prompts": {},
+  "sessions": {
+    "s_38058c813de42c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7cb912c-22b3-44be-9408-1f85d28081e4",
+        "model": "claude-opus-5"
+      },
+      "human_author": "koren <131921956+kkorenn@users.noreply.github.com>"
+    }
+  }
+}
