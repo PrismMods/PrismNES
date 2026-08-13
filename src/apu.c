@@ -165,7 +165,7 @@ static void dmc_clock(NES *n)
             d->silence = false;
             d->shift = d->buffer;
             d->buffer_full = false;
-            dmc_request_dma(n, 2);
+            dmc_request_dma(n, 0);
         } else {
             d->silence = true;
         }
